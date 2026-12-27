@@ -180,7 +180,7 @@ function normalizeConfig(raw) {
     ? clamp(maxWidthRaw, 260, 3200, null)
     : null;
 
-  return {
+  const out = {
     type: src.type || 'custom:roomglass-card',
     title: src.title !== undefined ? String(src.title) : 'Zones & Room Controls',
     subtitle: src.subtitle !== undefined ? String(src.subtitle) : '',
@@ -205,6 +205,10 @@ function normalizeConfig(raw) {
     font_scale: clamp(src.font_scale !== undefined ? src.font_scale : 1, 0.8, 1.3, 1),
     rooms,
   };
+  Object.keys(src).forEach((key) => {
+    if (!(key in out)) out[key] = src[key];
+  });
+  return out;
 }
 
 function curtainSvg(isOpen) {
@@ -940,7 +944,7 @@ class RoomglassCard extends HTMLElement {
     }
     if (ch.mode === 'door_lock') {
       const fd = resolveDoorLockState(this._hass, ch.entity, ch.lock_entity);
-      const label = ch.label && ch.label.toLowerCase() !== 'door' ? ch.label + ': ' + fd.label.replace(/^Door:s*/i, '') : fd.label;
+      const label = ch.label && ch.label.toLowerCase() !== 'door' ? ch.label + ': ' + fd.label.replace(/^Door:\s*/i, '') : fd.label;
       return '<span class="chip fdchip ' + fd.cls + '" data-more="' + escapeHtml(ch.entity || ch.lock_entity) + '">' +
         '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="' + fd.path + '"/></svg>' +
         '<span>' + escapeHtml(label) + '</span></span>';
