@@ -38,7 +38,19 @@ The GUI editor with density and layout options, native entity pickers, and the r
 
 ## Installation
 
-### Marketplace or HACS custom repository
+### Marketplace
+
+Once **Roomglass Card** is available in the Marketplace, you can install it by searching for it:
+
+1. Open Settings > Marketplace (HACS).
+2. Search for **Roomglass Card**.
+3. Open it and click **Download**.
+4. Reload your browser.
+5. If the resource is not added automatically, add the card's JavaScript file as a JavaScript module. The Marketplace serves it from `/local/community/roomglass-card/roomglass-card.js`; older HACS installs use `/hacsfiles/roomglass-card/roomglass-card.js`.
+
+Until then, use the custom repository steps below.
+
+### Manual: add as a custom repository
 
 1. Open the Marketplace (Settings > Marketplace) or HACS.
 2. Open the menu and choose **Custom repositories**.
