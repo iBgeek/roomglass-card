@@ -10,19 +10,73 @@ All screenshots use demo data.
 
 A multi-room deck in the Mixed Columns layout. Full-height rooms sit beside stacked pairs, with occupancy, lights-on, and door summary pills in the header.
 
-![Mixed Columns layout with a multi-room deck](docs/images/view-mixed.png)
+![Mixed columns](docs/images/view-mixed.png)
 
-### Vertical stack and equal grid
+### Wide stacked rooms on desktop
 
-The Compact Vertical Stack on the left, and the Standard 3-column equal grid on the right.
+Give a stacked column more width with `column_weight` to keep four buttons on one row.
 
-![Compact vertical stack beside a standard three-column equal grid](docs/images/view-stack-grid.png)
+![Wide stacked rooms on desktop](docs/images/view-wide-stacked.png)
+
+### Stacked rooms on a narrow screen
+
+On a narrow screen, the same buttons wrap onto additional rows.
+
+![Stacked rooms on a narrow screen](docs/images/view-stacked-narrow.png)
+
+### Equal grid
+
+A two-column equal grid with comfortable density.
+
+![Equal grid](docs/images/view-grid.png)
+
+### Vertical stack
+
+One row per room.
+
+![Vertical stack](docs/images/view-stack.png)
+
+### Compact vertical stack with icon-only controls
+
+Compact density with `compact_rows: true`.
+
+![Compact vertical stack with icon-only controls](docs/images/view-stack-compact.png)
+
+### Minimal card
+
+A single room with summary pills and telemetry hidden.
+
+![Minimal card](docs/images/view-minimal.png)
+
+### All Lights Off button
+
+An optional button in the header turns off the lights configured in the card.
+
+![All Lights Off button](docs/images/view-all-off.png)
 
 ### Visual editor
 
-The GUI editor with density and layout options, native entity pickers, and the room list.
+General settings for the title, density, layout, and summary pills.
 
-![Visual editor showing layout options, entity pickers, and the room list](docs/images/view-editor.png)
+![Visual editor](docs/images/view-editor.png)
+
+### Room and chip settings
+
+Configure chip actions, separate action entities, optional icons, icon-only chips, and light controls for each room.
+
+![Room and chip settings](docs/images/editor-room-chips.png)
+
+### Appearance settings
+
+Appearance and visibility settings in the visual editor.
+
+![Appearance settings](docs/images/editor-appearance.png)
+
+### Card picker preview
+
+Before any rooms are configured, the card shows a generic demo preview.
+
+![Card picker preview](docs/images/picker-preview.png)
 
 ## Features
 
@@ -30,8 +84,9 @@ The GUI editor with density and layout options, native entity pickers, and the r
 - Three densities: Compact, Standard, and Comfortable
 - Summary pills for occupied rooms, lights that are on, and a door or lock
 - Room tiles with optional occupancy, temperature, and humidity
-- Status chips for toggles, door and lock state, windows, and curtains
+- Configurable chips for toggles, door and lock state, windows, and covers, with optional icons and separate action entities
 - Controls for lights, fans, locks, and other entities, with optional confirm on tap
+- Press and hold a light, including a light group, to open Home Assistant's light controls
 - Optional All Lights Off button
 - Full visual editor, including Auto-Detect from Areas
 - Until rooms are configured, and in the card picker, the card shows a demo preview
@@ -90,7 +145,7 @@ Open the card editor. It has three sections:
 | `compact_rows` | `false` | In stack mode, show icon-only pill controls. |
 | `door_summary_entity` | none | Door or status entity for the header pill. |
 | `door_summary_lock_entity` | none | Optional companion lock for the header pill. |
-| `door_summary_label` | `FRONT DOOR` | Label used on the door summary pill. |
+| `door_summary_label` | `ENTRY DOOR` | Label used on the door summary pill. |
 | `max_width` | full | Maximum card width in pixels. |
 | `font_scale` | `1` | Font scale from 0.8 to 1.3. |
 
@@ -98,34 +153,67 @@ Visibility options default to `true`: `show_header`, `show_summary_pills`, `show
 
 Each room can set `name`, `tile_size` (`tall` or `stacked`), `occupancy_entity`, `temperature_entity`, `humidity_entity`, `chips`, and `controls`.
 
+### Chip options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `label` | none | Text shown on the chip. |
+| `entity` | none | Entity whose state the chip displays. |
+| `mode` | `status` | Display style: `status`, `toggle`, `door_lock`, `curtain`, or `more_info`. The `curtain` style always shows only an icon. |
+| `tap_action` | `more_info`, or `toggle` for `toggle` mode | `more_info`, `toggle`, or `none`. Toggling a cover uses `cover.toggle`. |
+| `action_entity` | none | Separate entity to toggle, such as a cover, switch, light, fan, or script. |
+| `icon` | none | Optional icon, for example `mdi:blinds`. |
+| `icon_only` | `false` | Hide the chip text and show only the configured icon. |
+| `lock_entity` | none | Companion lock for a `door_lock` chip. Without an `action_entity`, toggling a `door_lock` chip toggles this lock if set. |
+
+### Controls and press and hold
+
+Press and hold a control for half a second to open its More Info dialog. The card preloads Home Assistant's light dialog for dimmable and color lights, including light groups. Moving more than 10 pixels cancels the hold. Releasing after a hold does not also toggle the control. You can change the hold action for each control to Toggle or None in the visual editor.
+
+A room in Mixed Columns mode defaults to `tile_size: tall`. Set `tile_size: stacked` for a stacked room, and set `column_weight` between 0.4 and 3 to adjust the width of its column.
+
 ### YAML example
 
 ```yaml
 type: custom:roomglass-card
-title: Zones & Room Controls
+title: Example Rooms
 density: standard
 layout_mode: mixed
-door_summary_entity: binary_sensor.entry_door
-door_summary_lock_entity: lock.entry_lock
+door_summary_entity: binary_sensor.example_door
+door_summary_lock_entity: lock.example_lock
 door_summary_label: ENTRY DOOR
 rooms:
-  - name: Living Room
+  - name: Example Room A
     tile_size: tall
-    occupancy_entity: binary_sensor.living_room_occupancy
-    temperature_entity: sensor.living_room_temperature
+    occupancy_entity: binary_sensor.example_occupancy
+    temperature_entity: sensor.example_temperature
+    chips:
+      - label: Window
+        entity: binary_sensor.example_window
+        mode: status
+        tap_action: toggle
+        action_entity: cover.example_blind
+        icon: mdi:blinds
     controls:
-      - label: Floor Lamps
-        entity: light.living_room_floor_lamps
+      - label: Example Lamp
+        entity: light.example_lamp
         icon: lamp
-      - label: Overhead
-        entity: light.living_room_overhead
+      - label: Main Light
+        entity: light.example_main
         icon: ceiling
-  - name: Kitchen
+  - name: Example Room B
     tile_size: stacked
-    temperature_entity: sensor.kitchen_temperature
+    temperature_entity: sensor.example_temperature_2
+    chips:
+      - label: Example Fan
+        entity: fan.example_fan
+        mode: toggle
+        tap_action: toggle
+        icon: mdi:fan
+        icon_only: true
     controls:
-      - label: Kitchen Lights
-        entity: light.kitchen_lights
+      - label: Example Light
+        entity: light.example_light
         icon: bulb
 ```
 

@@ -49,49 +49,49 @@ const DOOR_STATES = {
 
 const DEMO_ROOMS = [
   {
-    name: 'Entryway',
+    name: 'Example Room A',
     tile_size: 'tall',
-    demoTemp: '54°F',
+    demoTemp: '68°F',
     demoDoor: 'locked',
     chips: [{ label: 'Door', mode: 'door_lock', demoState: 'locked' }],
     controls: [
-      { label: 'Entry Light', icon: 'bulb', demoState: 'off' },
-      { label: 'Spotlight', icon: 'spot', demoState: 'off' },
-      { label: 'Front Lock', icon: 'lock', confirm_mode: 'double_tap', demoState: 'locked', isLock: true },
+      { label: 'Example Light', icon: 'bulb', demoState: 'off' },
+      { label: 'Accent Light', icon: 'spot', demoState: 'off' },
+      { label: 'Example Lock', icon: 'lock', confirm_mode: 'double_tap', demoState: 'locked', isLock: true },
     ],
   },
   {
-    name: 'Living Room',
+    name: 'Example Room B',
     tile_size: 'tall',
     demoOcc: true,
     demoTemp: '72°F',
     chips: [
-      { label: 'LEDs', mode: 'toggle', demoState: 'off' },
-      { label: 'A/C', mode: 'toggle', demoState: 'off' },
+      { label: 'Strip Light', mode: 'toggle', demoState: 'off' },
+      { label: 'Cooling', mode: 'toggle', demoState: 'off' },
     ],
     controls: [
-      { label: 'Floor Lamps', icon: 'lamp', demoState: 'on' },
-      { label: 'Overhead', icon: 'ceiling', demoState: 'off' },
-      { label: 'Fan', icon: 'fan', demoState: 'off' },
+      { label: 'Example Lamp', icon: 'lamp', demoState: 'on' },
+      { label: 'Main Light', icon: 'ceiling', demoState: 'off' },
+      { label: 'Example Fan', icon: 'fan', demoState: 'off' },
     ],
   },
   {
-    name: 'Kitchen',
+    name: 'Example Room C',
     tile_size: 'tall',
     demoTemp: '71°F',
     chips: [],
     controls: [
-      { label: 'Kitchen Lights', icon: 'bulb', demoState: 'off' },
+      { label: 'Pendant', icon: 'bulb', demoState: 'off' },
     ],
   },
   {
-    name: 'Bedroom',
+    name: 'Example Room D',
     tile_size: 'tall',
     demoTemp: '70°F',
     chips: [{ label: 'Window', mode: 'status', demoState: 'Closed' }],
     controls: [
-      { label: 'Overhead', icon: 'ceiling', demoState: 'off' },
-      { label: 'Fan', icon: 'fan', demoState: 'off' },
+      { label: 'Reading Light', icon: 'ceiling', demoState: 'off' },
+      { label: 'Air Circulator', icon: 'fan', demoState: 'off' },
     ],
   },
 ];
@@ -116,10 +116,17 @@ function normalizeChip(raw) {
   const mode = ['toggle', 'status', 'door_lock', 'curtain', 'more_info'].includes(raw.mode)
     ? raw.mode
     : (raw.toggle ? 'toggle' : 'status');
+  const tapAction = ['toggle', 'more_info', 'none'].includes(raw.tap_action)
+    ? raw.tap_action
+    : (mode === 'toggle' ? 'toggle' : 'more_info');
   return {
     label: String(raw.label || '').trim(),
     entity: String(raw.entity || '').trim(),
     mode,
+    tap_action: tapAction,
+    action_entity: String(raw.action_entity || '').trim(),
+    icon: String(raw.icon || '').trim(),
+    icon_only: Boolean(raw.icon_only),
     lock_entity: String(raw.lock_entity || '').trim(),
     on_color: String(raw.on_color || '').trim(),
     alert_color: String(raw.alert_color || '').trim(),
@@ -195,7 +202,7 @@ function normalizeConfig(raw) {
     show_door_pill: src.show_door_pill !== false,
     door_summary_entity: String(src.door_summary_entity || '').trim(),
     door_summary_lock_entity: String(src.door_summary_lock_entity || '').trim(),
-    door_summary_label: String(src.door_summary_label || 'FRONT DOOR').trim() || 'DOOR',
+    door_summary_label: String(src.door_summary_label || 'ENTRY DOOR').trim() || 'DOOR',
     show_all_lights_off: Boolean(src.show_all_lights_off),
     show_background: src.show_background !== false,
     show_borders: src.show_borders !== false,
@@ -342,6 +349,41 @@ function columnWeight(col) {
   return 1.38;
 }
 
+let lightMoreInfoPromise = null;
+let cancelLightMoreInfo = null;
+const lightPreloadCards = new Set();
+function preloadLightMoreInfo() {
+  if (customElements.get('more-info-light')) return Promise.resolve();
+  if (lightMoreInfoPromise) return lightMoreInfoPromise;
+  if (typeof window.loadCardHelpers !== 'function') return Promise.resolve();
+  lightMoreInfoPromise = new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      lightMoreInfoPromise = null;
+      cancelLightMoreInfo = null;
+      lightPreloadCards.clear();
+      resolve();
+    };
+    const timer = setTimeout(finish, 15000);
+    cancelLightMoreInfo = finish;
+    customElements.whenDefined('more-info-light').then(finish);
+    Promise.resolve()
+      .then(() => window.loadCardHelpers())
+      .then((helpers) => {
+        if (!helpers || typeof helpers.importMoreInfoControl !== 'function') {
+          finish();
+          return;
+        }
+        helpers.importMoreInfoControl('light');
+      })
+      .catch(finish);
+  });
+  return lightMoreInfoPromise;
+}
+
 class RoomglassCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement('roomglass-card-editor');
@@ -370,6 +412,18 @@ class RoomglassCard extends HTMLElement {
     this._holdFired = false;
   }
 
+  connectedCallback() {
+    if (this._config.rooms.some((r) => r.controls.some((ct) => ct.entity && ct.entity.startsWith('light.')))) {
+      this._preloadLight();
+    }
+  }
+
+  _preloadLight() {
+    const promise = preloadLightMoreInfo();
+    if (lightMoreInfoPromise) lightPreloadCards.add(this);
+    return promise;
+  }
+
   disconnectedCallback() {
     if (this._armTimer) {
       clearTimeout(this._armTimer);
@@ -379,6 +433,8 @@ class RoomglassCard extends HTMLElement {
       clearTimeout(this._holdTimer);
       this._holdTimer = null;
     }
+    lightPreloadCards.delete(this);
+    if (!lightPreloadCards.size && cancelLightMoreInfo) cancelLightMoreInfo();
   }
 
   setConfig(config) {
@@ -425,6 +481,7 @@ class RoomglassCard extends HTMLElement {
       r.chips.forEach((ch) => {
         if (ch.entity) ids.add(ch.entity);
         if (ch.lock_entity) ids.add(ch.lock_entity);
+        if (ch.action_entity) ids.add(ch.action_entity);
       });
       r.controls.forEach((ctrl) => {
         if (ctrl.entity) ids.add(ctrl.entity);
@@ -512,8 +569,7 @@ class RoomglassCard extends HTMLElement {
         const svc = st && st.state === 'on' ? 'turn_off' : 'turn_on';
         this._hass.callService('siren', svc, { entity_id: entityId });
       } else if (domain === 'cover') {
-        const svc = st && st.state === 'open' ? 'close_cover' : 'open_cover';
-        this._hass.callService('cover', svc, { entity_id: entityId });
+        this._hass.callService('cover', 'toggle', { entity_id: entityId });
       } else if (domain === 'climate') {
         this._moreInfo(entityId);
         return;
@@ -568,9 +624,15 @@ class RoomglassCard extends HTMLElement {
     if (ctrl.hold_action === 'none') return;
     if (ctrl.hold_action === 'toggle') {
       this._callToggle(ctrl.entity);
-    } else {
-      this._moreInfo(ctrl.entity);
+      return;
     }
+    if (ctrl.entity.startsWith('light.') && !customElements.get('more-info-light')) {
+      this._preloadLight().then(() => {
+        if (this.isConnected) this._moreInfo(ctrl.entity);
+      });
+      return;
+    }
+    this._moreInfo(ctrl.entity);
   }
 
   _turnAllLightsOff() {
@@ -785,7 +847,9 @@ class RoomglassCard extends HTMLElement {
         '.ctrls.n-1 { grid-template-columns: minmax(0, 1fr); }' +
         '.ctrls.odd-span .c-wrap:last-child { grid-column: 1 / -1; }' +
         '.stack .ctrls { display: flex; flex-wrap: wrap; gap: 6px; }' +
-        '.stack .ctrls .c-wrap { flex: 1 1 7.5rem; min-width: min(100%, max-content); }' +
+        '.stack .ctrls .c-wrap { flex: 1 1 auto; min-width: max-content; }' +
+        '.stack .c { white-space: nowrap; }' +
+        '.stack .c span { white-space: nowrap; overflow-wrap: normal; }' +
         '.panel.d-compact .ctrls { gap: 5px; }' +
         '.panel.d-comfortable .ctrls { gap: 9px; }' +
 
@@ -945,15 +1009,24 @@ class RoomglassCard extends HTMLElement {
     if (ch.mode === 'door_lock') {
       const fd = resolveDoorLockState(this._hass, ch.entity, ch.lock_entity);
       const label = ch.label && ch.label.toLowerCase() !== 'door' ? ch.label + ': ' + fd.label.replace(/^Door:\s*/i, '') : fd.label;
-      return '<span class="chip fdchip ' + fd.cls + '" data-more="' + escapeHtml(ch.entity || ch.lock_entity) + '">' +
-        '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="' + fd.path + '"/></svg>' +
-        '<span>' + escapeHtml(label) + '</span></span>';
+      const doorInfo = ch.entity || ch.lock_entity;
+      const doorTarget = ch.action_entity || ch.lock_entity || ch.entity;
+      const doorAction = ch.tap_action || 'more_info';
+      const doorIcon = ch.icon
+        ? '<ha-icon icon="' + escapeHtml(ch.icon) + '" style="--mdc-icon-size:16px"></ha-icon>'
+        : '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="' + fd.path + '"/></svg>';
+      const doorOnly = ch.icon_only && ch.icon;
+      return '<span class="chip fdchip ' + fd.cls + (doorOnly ? ' icon-only' : '') + '" data-chip-entity="' + escapeHtml(doorInfo) + '" data-chip-target="' + escapeHtml(doorTarget) + '" data-chip-action="' + escapeHtml(doorAction) + '" title="' + escapeHtml(label) + '">' +
+        doorIcon + (doorOnly ? '' : '<span>' + escapeHtml(label) + '</span>') + '</span>';
     }
+    const actionTarget = ch.action_entity || ch.entity;
+    const tapAction = ch.tap_action || (ch.mode === 'toggle' ? 'toggle' : 'more_info');
     if (ch.mode === 'curtain') {
-      const st = this._st(ch.entity);
+      const st = this._st(ch.entity) || this._st(actionTarget);
       const low = st ? String(st.state || '').toLowerCase() : '';
       const isOpen = low.includes('open');
-      return '<span class="chip icon-only" data-more="' + escapeHtml(ch.entity) + '" title="' + escapeHtml((ch.label || 'Curtains') + ': ' + (st ? st.state : 'unknown')) + '">' + curtainSvg(isOpen) + '</span>';
+      const iconHtml = ch.icon ? '<ha-icon icon="' + escapeHtml(ch.icon) + '" style="--mdc-icon-size:16px;color:' + (isOpen ? '#38bdf8' : '#94a3b8') + '"></ha-icon>' : curtainSvg(isOpen);
+      return '<span class="chip icon-only' + (isOpen ? ' active' : '') + '" data-chip-entity="' + escapeHtml(ch.entity) + '" data-chip-target="' + escapeHtml(actionTarget) + '" data-chip-action="' + escapeHtml(tapAction) + '" title="' + escapeHtml((ch.label || 'Cover') + ': ' + (st ? st.state : 'unknown')) + '">' + iconHtml + '</span>';
     }
     const st = this._st(ch.entity);
     const rawVal = st && st.state !== 'unavailable' && st.state !== 'unknown' ? st.state : '—';
@@ -966,8 +1039,12 @@ class RoomglassCard extends HTMLElement {
     const customStyle = isAct && ch.on_color
       ? ' style="border-color:' + escapeHtml(ch.on_color) + ';color:' + escapeHtml(ch.on_color) + '"'
       : (cls === 'warn' && ch.alert_color ? ' style="border-color:' + escapeHtml(ch.alert_color) + ';color:' + escapeHtml(ch.alert_color) + '"' : '');
+    const iconHtml = ch.icon ? '<ha-icon icon="' + escapeHtml(ch.icon) + '" style="--mdc-icon-size:15px"></ha-icon>' : '';
     const text = ch.label ? ch.label + ': ' + disp : disp;
-    return '<span class="chip ' + cls + '"' + customStyle + ' data-chip-entity="' + escapeHtml(ch.entity) + '" data-chip-mode="' + escapeHtml(ch.mode) + '">' + escapeHtml(text) + '</span>';
+    if (ch.icon_only && ch.icon) {
+      return '<span class="chip icon-only ' + cls + '"' + customStyle + ' data-chip-entity="' + escapeHtml(ch.entity) + '" data-chip-target="' + escapeHtml(actionTarget) + '" data-chip-action="' + escapeHtml(tapAction) + '" title="' + escapeHtml(text) + '">' + iconHtml + '</span>';
+    }
+    return '<span class="chip ' + cls + '"' + customStyle + ' data-chip-entity="' + escapeHtml(ch.entity) + '" data-chip-target="' + escapeHtml(actionTarget) + '" data-chip-action="' + escapeHtml(tapAction) + '">' + iconHtml + escapeHtml(text) + '</span>';
   }
 
   _renderControl(ctrl, rIdx, cIdx, demo, rowMode) {
@@ -1134,7 +1211,7 @@ class RoomglassCard extends HTMLElement {
 
     if (c.show_door_pill) {
       if (demo) {
-        pills.push('<span class="pill ok"><span class="dot"></span>FRONT DOOR LOCKED</span>');
+        pills.push('<span class="pill ok"><span class="dot"></span>ENTRY DOOR LOCKED</span>');
       } else if (c.door_summary_entity || c.door_summary_lock_entity) {
         const fd = resolveDoorLockState(this._hass, c.door_summary_entity, c.door_summary_lock_entity);
         pills.push('<span class="pill ' + fd.pillCls + '" data-more="' + escapeHtml(c.door_summary_entity || c.door_summary_lock_entity) + '"><span class="dot"></span>' + escapeHtml(c.door_summary_label + ' ' + fd.suffix) + '</span>');
@@ -1210,12 +1287,17 @@ class RoomglassCard extends HTMLElement {
 
     grid.querySelectorAll('[data-chip-entity]').forEach((el) => {
       el.addEventListener('click', () => {
-        const id = el.getAttribute('data-chip-entity');
-        const mode = el.getAttribute('data-chip-mode');
-        if (mode === 'toggle') this._callToggle(id);
-        else this._moreInfo(id);
+        const action = el.getAttribute('data-chip-action') || 'more_info';
+        if (action === 'none') return;
+        const target = el.getAttribute('data-chip-target') || el.getAttribute('data-chip-entity');
+        const infoId = el.getAttribute('data-chip-entity') || target;
+        if (action === 'toggle') this._callToggle(target);
+        else this._moreInfo(infoId);
       });
     });
+
+    const hasLightCtrl = c.rooms.some((r) => r.controls.some((ct) => ct.entity && ct.entity.startsWith('light.')));
+    if (hasLightCtrl) this._preloadLight();
 
     grid.querySelectorAll('button[data-ridx][data-cidx]').forEach((btn) => {
       const rIdx = Number(btn.dataset.ridx);
@@ -1223,25 +1305,46 @@ class RoomglassCard extends HTMLElement {
       const ctrl = c.rooms[rIdx] && c.rooms[rIdx].controls[cIdx];
       if (!ctrl) return;
 
-      const startHold = () => {
-        this._holdFired = false;
-        if (ctrl.hold_action === 'none') return;
-        this._holdTimer = setTimeout(() => {
-          this._holdFired = true;
-          this._handleControlHold(ctrl);
-        }, 520);
-      };
+      let activePointerId = null;
+      let startX = 0;
+      let startY = 0;
       const cancelHold = () => {
         if (this._holdTimer) {
           clearTimeout(this._holdTimer);
           this._holdTimer = null;
         }
+        activePointerId = null;
+      };
+      const startHold = (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        this._holdFired = false;
+        cancelHold();
+        if (ctrl.hold_action === 'none') return;
+        if (ctrl.entity && ctrl.entity.startsWith('light.')) this._preloadLight();
+        activePointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        this._holdTimer = setTimeout(() => {
+          this._holdTimer = null;
+          activePointerId = null;
+          this._holdFired = true;
+          this._handleControlHold(ctrl);
+        }, 500);
+      };
+      const moveHold = (e) => {
+        if (activePointerId !== e.pointerId || !this._holdTimer) return;
+        if (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) cancelHold();
       };
 
       btn.addEventListener('pointerdown', startHold);
-      btn.addEventListener('pointerup', cancelHold);
-      btn.addEventListener('pointerleave', cancelHold);
+      btn.addEventListener('pointermove', moveHold);
+      btn.addEventListener('pointerup', (e) => { if (activePointerId === e.pointerId) cancelHold(); });
+      btn.addEventListener('pointerleave', (e) => { if (activePointerId === e.pointerId) cancelHold(); });
       btn.addEventListener('pointercancel', cancelHold);
+      if (ctrl.hold_action !== 'none') {
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+        btn.addEventListener('selectstart', (e) => e.preventDefault());
+      }
       btn.addEventListener('click', () => {
         if (this._holdFired) {
           this._holdFired = false;
@@ -1521,7 +1624,7 @@ class RoomglassCardEditor extends HTMLElement {
               this._toggleRow('show_all_lights_off', 'Show All Lights Off Quick Button') +
               this._toggleRow('show_door_pill', 'Show Door / Lock Summary Pill') +
             '</div>' +
-            '<div class="fld" id="door-label-wrap"><label>Door Summary Label</label><input type="text" data-text="door_summary_label" placeholder="FRONT DOOR" /></div>' +
+            '<div class="fld" id="door-label-wrap"><label>Door Summary Label</label><input type="text" data-text="door_summary_label" placeholder="ENTRY DOOR" /></div>' +
             '<div id="door-form-wrap"></div>' +
           '</div>' +
         '</details>' +
@@ -1803,14 +1906,38 @@ class RoomglassCardEditor extends HTMLElement {
           cGrid.querySelector('.ch-mode').addEventListener('change', (e) => mutateChip({ mode: e.target.value }, true));
           item.appendChild(cGrid);
 
-          const chSchema = [{ name: 'entity', label: 'Entity', selector: { entity: {} } }];
+          const chActGrid = document.createElement('div');
+          chActGrid.className = 'grid2';
+          chActGrid.innerHTML =
+            '<div class="fld"><label>Tap Action</label><select class="ch-tap">' +
+              '<option value="more_info"' + (ch.tap_action === 'more_info' ? ' selected' : '') + '>More Info</option>' +
+              '<option value="toggle"' + (ch.tap_action === 'toggle' ? ' selected' : '') + '>Toggle Entity</option>' +
+              '<option value="none"' + (ch.tap_action === 'none' ? ' selected' : '') + '>None</option>' +
+            '</select></div>' +
+            '<div class="fld"><label>Optional MDI Icon</label><input type="text" class="ch-ico" value="' + escapeHtml(ch.icon) + '" placeholder="e.g. mdi:curtains" /></div>';
+          chActGrid.querySelector('.ch-tap').addEventListener('change', (e) => mutateChip({ tap_action: e.target.value }, true));
+          chActGrid.querySelector('.ch-ico').addEventListener('input', (e) => mutateChip({ icon: e.target.value.trim() }, false));
+          item.appendChild(chActGrid);
+
+          if (ch.mode !== 'curtain') {
+            const ioRow = document.createElement('label');
+            ioRow.className = 'toggle-row';
+            ioRow.innerHTML = '<span>Icon-only chip (requires MDI icon)</span><input type="checkbox" class="ch-io"' + (ch.icon_only ? ' checked' : '') + ' />';
+            ioRow.querySelector('.ch-io').addEventListener('change', (e) => mutateChip({ icon_only: e.target.checked }, false));
+            item.appendChild(ioRow);
+          }
+
+          const chSchema = [{ name: 'entity', label: 'Display / Status Entity', selector: { entity: {} } }];
           if (ch.mode === 'door_lock') {
             chSchema.push({ name: 'lock_entity', label: 'Companion Lock Entity', selector: { entity: { domain: ['lock'] } } });
           }
+          if (ch.tap_action === 'toggle') {
+            chSchema.push({ name: 'action_entity', label: 'Optional Action Entity (blank = same entity)', selector: { entity: {} } });
+          }
           item.appendChild(this._makeHaForm(
             chSchema,
-            { entity: ch.entity || undefined, lock_entity: ch.lock_entity || undefined },
-            (val) => mutateChip({ entity: val.entity || '', lock_entity: val.lock_entity || '' }, false)
+            { entity: ch.entity || undefined, lock_entity: ch.lock_entity || undefined, action_entity: ch.action_entity || undefined },
+            (val) => mutateChip({ entity: val.entity || '', lock_entity: val.lock_entity || '', action_entity: val.action_entity || '' }, false)
           ));
           chipsBox.appendChild(item);
         });
