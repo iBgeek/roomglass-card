@@ -12,18 +12,6 @@ A multi-room deck in the Mixed Columns layout. Full-height rooms sit beside stac
 
 ![Mixed columns](docs/images/view-mixed.png)
 
-### Wide stacked rooms on desktop
-
-Give a stacked column more width with `column_weight` to keep four buttons on one row.
-
-![Wide stacked rooms on desktop](docs/images/view-wide-stacked.png)
-
-### Stacked rooms on a narrow screen
-
-On a narrow screen, the same buttons wrap onto additional rows.
-
-![Stacked rooms on a narrow screen](docs/images/view-stacked-narrow.png)
-
 ### Equal grid
 
 A two-column equal grid with comfortable density.
@@ -36,41 +24,11 @@ One row per room.
 
 ![Vertical stack](docs/images/view-stack.png)
 
-### Compact vertical stack with icon-only controls
-
-Compact density with `compact_rows: true`.
-
-![Compact vertical stack with icon-only controls](docs/images/view-stack-compact.png)
-
-### Minimal card
-
-A single room with summary pills and telemetry hidden.
-
-![Minimal card](docs/images/view-minimal.png)
-
-### All Lights Off button
-
-An optional button in the header turns off the lights configured in the card.
-
-![All Lights Off button](docs/images/view-all-off.png)
-
 ### Visual editor
-
-General settings for the title, density, layout, and summary pills.
-
-![Visual editor](docs/images/view-editor.png)
-
-### Room and chip settings
 
 Configure chip actions, separate action entities, optional icons, icon-only chips, and light controls for each room.
 
 ![Room and chip settings](docs/images/editor-room-chips.png)
-
-### Appearance settings
-
-Appearance and visibility settings in the visual editor.
-
-![Appearance settings](docs/images/editor-appearance.png)
 
 ### Card picker preview
 
